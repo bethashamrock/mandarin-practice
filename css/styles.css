@@ -129,6 +129,9 @@ textarea { margin-top: 8px; }
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 8px;
   border: 2px solid var(--border); border-radius: var(--radius); cursor: pointer; text-align: center; background: var(--card);
 }
+.mode-options.two { grid-template-columns: repeat(2, 1fr); }
+.card.hanzi-card { font-size: 26px; font-weight: 600; justify-content: center; }
+@media (max-width: 600px) { .card.hanzi-card { font-size: 22px; } }
 .mode input { width: 20px; height: 20px; accent-color: var(--accent); }
 .mode span { font-weight: 700; font-size: 18px; }
 .mode small { color: var(--muted); font-size: 12px; }

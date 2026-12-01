@@ -7,6 +7,7 @@ A small, offline-friendly web app for practising your weekly Mandarin vocabulary
 ### Matching
 - Each round has **10 Mandarin words** and **15 English meanings**. Five of the English meanings are **decoys**: meanings of words that *sound* or *look* like your words (马 mǎ "horse" vs 妈 mā "mother", 买 "buy" vs 卖 "sell", 水 vs 冰).
 - Choose how the Mandarin is shown: 🔊 audio, pinyin, 汉字, or any mix.
+- Or choose **🔊 Sound ↔ 汉字**: hear each word and drag it onto its characters (no English). There are 15 sets of characters, 5 of them decoys that look or sound similar. A decoy is never pronounced exactly like one of your words, because then you couldn't tell them apart by ear.
 - Drag a Mandarin card onto its English meaning, or drag English onto Mandarin. A correct match turns both cards **green** until the round ends. A wrong match flashes **red** for 2 seconds.
 
 **How repetition works**

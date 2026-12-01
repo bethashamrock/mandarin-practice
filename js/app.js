@@ -55,31 +55,48 @@
     $('voice-warn').hidden = !(s.audio && Speech.supported() && !Speech.hasChineseVoice());
     const c = counts();
     $('setup-summary').innerHTML = c.total
-      ? `<p>Each round: <b>10 Mandarin words</b> (9 you're practising + 1 older review word) and <b>15 English meanings</b>, 5 of them decoys.</p>
+      ? `<p>Each round: <b>10 Mandarin words</b> (9 you're practising + 1 older review word) and <span id="setup-what"></span>.</p>
          <p class="hint">${c.active} practising · ${c.review} mastered. A word is mastered after 3 correct rounds in a row. Words you miss come back in later rounds.</p>`
       : `<p>You don't have any words yet. <button class="link" data-nav="vocab">Upload vocabulary</button>.</p>`;
     $('start-matching').disabled = c.total < 2;
+    applyMatchType();
   }
 
-  ['mode-audio', 'mode-pinyin', 'mode-hanzi'].forEach((id) => {
-    document.addEventListener('change', (e) => {
-      if (e.target.id !== id) return;
-      const s = Store.getSettings();
-      s.audio = $('mode-audio').checked; s.pinyin = $('mode-pinyin').checked; s.hanzi = $('mode-hanzi').checked;
-      Store.saveSettings(s);
-      $('mode-error').hidden = s.audio || s.pinyin || s.hanzi;
-      $('voice-warn').hidden = !(s.audio && Speech.supported() && !Speech.hasChineseVoice());
-    });
+  // Show/hide the display options and update the round description for the chosen match type.
+  function applyMatchType() {
+    const s = Store.getSettings();
+    const sound = s.matchType === 'sound';
+    $('type-sound').checked = sound;
+    $('type-english').checked = !sound;
+    $('display-panel').hidden = sound;
+    const needsVoice = sound || s.audio;
+    $('voice-warn').hidden = !(needsVoice && Speech.supported() && !Speech.hasChineseVoice());
+    const what = $('setup-what');
+    if (what) what.innerHTML = sound ? '<b>15 sets of characters</b>, 5 of them look-alike or sound-alike decoys' : '<b>15 English meanings</b>, 5 of them decoys';
+  }
+
+  document.addEventListener('change', (e) => {
+    const id = e.target.id;
+    if (!['mode-audio', 'mode-pinyin', 'mode-hanzi', 'type-english', 'type-sound'].includes(id)) return;
+    const s = Store.getSettings();
+    s.audio = $('mode-audio').checked; s.pinyin = $('mode-pinyin').checked; s.hanzi = $('mode-hanzi').checked;
+    s.matchType = $('type-sound').checked ? 'sound' : 'english';
+    Store.saveSettings(s);
+    $('mode-error').hidden = s.matchType === 'sound' || s.audio || s.pinyin || s.hanzi;
+    applyMatchType();
   });
 
   function startRound() {
-    const mode = { audio: $('mode-audio').checked, pinyin: $('mode-pinyin').checked, hanzi: $('mode-hanzi').checked };
-    if (!mode.audio && !mode.pinyin && !mode.hanzi) { $('mode-error').hidden = false; return; }
+    const sound = $('type-sound').checked;
+    const mode = { sound, audio: $('mode-audio').checked, pinyin: $('mode-pinyin').checked, hanzi: $('mode-hanzi').checked };
+    if (!sound && !mode.audio && !mode.pinyin && !mode.hanzi) { $('mode-error').hidden = false; return; }
     const res = MatchingGame.start(mode);
     if (res.error) { toast(res.error); return; }
-    $('game-hint').textContent = mode.audio && !mode.pinyin && !mode.hanzi
-      ? 'Tap a 🔊 card to listen, then drag it onto the English meaning.'
-      : 'Drag a Mandarin card onto its English meaning (or drag English onto Mandarin).';
+    $('game-hint').textContent = sound
+      ? 'Tap a 🔊 card to listen, then drag it onto the matching characters.'
+      : mode.audio && !mode.pinyin && !mode.hanzi
+        ? 'Tap a 🔊 card to listen, then drag it onto the English meaning.'
+        : 'Drag a Mandarin card onto its English meaning (or drag English onto Mandarin).';
     document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'view-matching'; });
     document.body.classList.add('in-game');
     window.scrollTo(0, 0);

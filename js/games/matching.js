@@ -19,14 +19,18 @@
     const roundWords = Scheduler.buildRound(words, R);
     roundWords.forEach(Decoys.ensure);
     Store.saveWords(words); // buildRound may have shifted some schedules
-    const decoys = Decoys.pickForRound(roundWords, DECOY_COUNT);
+    // mode.sound = "match the sound to the 汉字": left = audio only, right = characters (no English)
+    const decoys = mode.sound
+      ? Decoys.pickHanziForRound(roundWords, DECOY_COUNT)
+      : Decoys.pickForRound(roundWords, DECOY_COUNT);
+    const label = (x) => (mode.sound ? x.hanzi : x.english);
 
     state = {
       R, mode, words: roundWords,
       matched: new Set(), missed: new Set(),
       english: Decoys.shuffle(
-        roundWords.map((w) => ({ key: 'c_' + w.id, text: w.english, wordId: w.id }))
-          .concat(decoys.map((d, i) => ({ key: 'd_' + i, text: d.english, wordId: null, decoy: d })))
+        roundWords.map((w) => ({ key: 'c_' + w.id, text: label(w), wordId: w.id, sound: Decoys.soundKey(w.pinyinNum || w.pinyin) }))
+          .concat(decoys.map((d, i) => ({ key: 'd_' + i, text: label(d), wordId: null, decoy: d })))
       ),
       mandarin: Decoys.shuffle(roundWords.slice())
     };
@@ -38,7 +42,7 @@
     const zh = document.getElementById('col-zh');
     const en = document.getElementById('col-en');
     zh.innerHTML = ''; en.innerHTML = '';
-    const { mode } = state;
+    const mode = state.mode.sound ? { audio: true, pinyin: false, hanzi: false } : state.mode;
     const audioOnly = mode.audio && !mode.pinyin && !mode.hanzi;
     document.getElementById('round-label').textContent = 'Round ' + state.R;
     updateProgress();
@@ -62,7 +66,7 @@
     });
 
     state.english.forEach((item) => {
-      const card = el('div', 'card en-card', item.text);
+      const card = el('div', state.mode.sound ? 'card en-card hanzi-card' : 'card en-card', item.text);
       card.dataset.side = 'en';
       card.dataset.key = item.key;
       attachDrag(card);
@@ -82,7 +86,7 @@
       if (card.classList.contains('correct') || card.classList.contains('wrong')) return;
       if (ev.button !== undefined && ev.button !== 0) return;
       ev.preventDefault();
-      if (card.dataset.side === 'zh' && state.mode.audio) {
+      if (card.dataset.side === 'zh' && (state.mode.audio || state.mode.sound)) {
         const w = state.words.find((x) => x.id === card.dataset.wordId);
         Speech.speak(w.hanzi);
       }
@@ -172,7 +176,11 @@
     const enCard = a.dataset.side === 'en' ? a : b;
     const wordId = zhCard.dataset.wordId;
     const item = state.english.find((x) => x.key === enCard.dataset.key);
-    if (item && item.wordId === wordId) {
+    const word = state.words.find((x) => x.id === wordId);
+    // In sound mode, two round words pronounced identically (e.g. 他/她) are interchangeable.
+    const sameSound = state.mode.sound && item && item.wordId && !state.matched.has(item.wordId) &&
+      item.sound === Decoys.soundKey(word.pinyinNum || word.pinyin);
+    if (item && (item.wordId === wordId || sameSound)) {
       zhCard.classList.add('correct');
       enCard.classList.add('correct');
       state.matched.add(wordId);

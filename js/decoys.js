@@ -160,6 +160,50 @@
     return picked;
   }
 
+  // Sound key used to tell whether two words are pronounced identically (neutral tone ignored).
+  function soundKey(pinyin) {
+    return Pinyin.toNumbered(pinyin).replace(/5/g, '');
+  }
+
+  // Sound -> 汉字 mode: pick `count` decoy characters/words. Decoys must look or sound SIMILAR to a
+  // round word but never be pronounced IDENTICALLY to one (otherwise the audio can't tell them apart).
+  function pickHanziForRound(words, count) {
+    const roundHanzi = new Set(words.map((w) => w.hanzi));
+    const roundSounds = new Set(words.map((w) => soundKey(w.pinyinNum || w.pinyin)));
+    const used = new Set();
+    const ok = (d) => d.hanzi && !roundHanzi.has(d.hanzi) && !used.has(d.hanzi) && !roundSounds.has(soundKey(d.pinyin));
+    const pools = words.map((w) => shuffle((w.dictDecoys || []).concat(w.aiDecoys || []).slice(0, 10)));
+    const picked = [];
+    const order = shuffle(words.map((_, i) => i));
+    for (let pass = 0; pass < 3 && picked.length < count; pass++) {
+      for (const i of order) {
+        if (picked.length >= count) break;
+        const pool = pools[i];
+        while (pool.length) {
+          const d = pool.shift();
+          if (!ok(d)) continue;
+          used.add(d.hanzi);
+          picked.push(Object.assign({ target: words[i].id }, d));
+          break;
+        }
+      }
+    }
+    // last resort: common dictionary words with the same length as a round word
+    if (picked.length < count && Dict.ready()) {
+      const lengths = new Set(words.map((w) => w.hanzi.length));
+      const all = Dict.all();
+      let guard = 0;
+      while (picked.length < count && guard++ < 2000) {
+        const e = all[Math.floor(Math.random() * all.length)];
+        const d = { hanzi: e.h, pinyin: Pinyin.toMarks(e.p), english: Dict.shortGloss(e.e), reason: 'random' };
+        if (!lengths.has(e.h.length) || Dict.commonness(e.h) < 200 || !ok(d)) continue;
+        used.add(d.hanzi);
+        picked.push(Object.assign({ target: null }, d));
+      }
+    }
+    return picked;
+  }
+
   function shuffle(arr) {
     for (let i = arr.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -177,5 +221,5 @@
     }
   }
 
-  window.Decoys = { candidatesFor, pickForRound, shuffle, overlaps, ensure };
+  window.Decoys = { candidatesFor, pickForRound, pickHanziForRound, soundKey, shuffle, overlaps, ensure };
 })();

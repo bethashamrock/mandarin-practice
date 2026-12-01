@@ -40,6 +40,13 @@
     <section id="view-matching-setup" class="view" hidden>
       <h1>Matching game</h1>
       <div class="panel">
+        <h2>What do you want to match?</h2>
+        <div class="mode-options two">
+          <label class="mode"><input type="radio" name="match-type" id="type-english" value="english"><span>Mandarin ↔ English</span><small>Match each word to its meaning</small></label>
+          <label class="mode"><input type="radio" name="match-type" id="type-sound" value="sound"><span>🔊 Sound ↔ 汉字</span><small>Hear the word, find its characters (no English)</small></label>
+        </div>
+      </div>
+      <div class="panel" id="display-panel">
         <h2>How should the Mandarin words appear?</h2>
         <p class="hint">Choose one or more.</p>
         <div class="mode-options">
