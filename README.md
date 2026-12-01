@@ -10,7 +10,7 @@ A small, offline-friendly web app for practising your weekly Mandarin vocabulary
 - Or choose **🔊 Sound ↔ 汉字**: hear each word and drag it onto its characters (no English). There are 15 sets of characters, 5 of them decoys that look or sound similar. A decoy is never pronounced exactly like one of your words, because then you couldn't tell them apart by ear.
 - Drag a Mandarin card onto its English meaning, or drag English onto Mandarin. A correct match turns both cards **green** until the round ends. A wrong match flashes **red** for 2 seconds.
 
-**How repetition works**
+**How repetition works** (tracked separately for Mandarin ↔ English and Sound ↔ 汉字. A word can be mastered in one and still be in practice in the other.)
 - Your newest upload is your main practice list. Each round has 9 of those words plus 1 older review word.
 - Any wrong drop counts as a miss. A missed word comes back in 2 later rounds, usually with a round's gap in between.
 - A word is **mastered** after you match it correctly in 3 rounds in a row. A mastered word that you then miss in 3 rounds in a row goes back into practice.

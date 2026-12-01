@@ -115,15 +115,16 @@
     rows.filter((r) => r.ok).forEach((r, i) => {
       const existing = byHanzi.get(r.hanzi);
       if (existing) {
-        Object.assign(existing, { pinyin: r.pinyin, pinyinNum: Pinyin.toNumbered(r.pinyin), english: r.english, status: 'active', listName, addedAt: now, order: i, correctStreak: 0 });
+        Object.assign(existing, { pinyin: r.pinyin, pinyinNum: Pinyin.toNumbered(r.pinyin), english: r.english, listName, addedAt: now, order: i });
+        Scheduler.reactivate(existing); // practise again in both match types
         if (existing.dictDecoys && existing.english !== r.english) existing.dictDecoys = null;
         updated++;
       } else {
         const w = {
           id: 'w' + now.toString(36) + '_' + i + Math.random().toString(36).slice(2, 6),
           hanzi: r.hanzi, pinyin: r.pinyin, pinyinNum: Pinyin.toNumbered(r.pinyin), english: r.english,
-          listName, addedAt: now, order: i, status: 'active',
-          correctStreak: 0, missStreak: 0, totalMisses: 0, timesSeen: 0, lastSeenRound: 0, scheduledRounds: []
+          listName, addedAt: now, order: i,
+          progress: { english: Scheduler.freshProgress(), sound: Scheduler.freshProgress() }
         };
         words.push(w);
         byHanzi.set(w.hanzi, w);

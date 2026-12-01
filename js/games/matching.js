@@ -15,8 +15,9 @@
   function start(mode) {
     const words = Store.getWords();
     if (words.length < 2) return { error: 'Upload at least 2 words on the Vocabulary page first.' };
-    const R = Store.getRound() + 1;
-    const roundWords = Scheduler.buildRound(words, R);
+    const type = mode.sound ? 'sound' : 'english'; // progress is tracked separately per match type
+    const R = Store.getRound(type) + 1;
+    const roundWords = Scheduler.buildRound(words, R, type);
     roundWords.forEach(Decoys.ensure);
     Store.saveWords(words); // buildRound may have shifted some schedules
     // mode.sound = "match the sound to the 汉字": left = audio only, right = characters (no English)
@@ -26,7 +27,7 @@
     const label = (x) => (mode.sound ? x.hanzi : x.english);
 
     state = {
-      R, mode, words: roundWords,
+      R, mode, type, words: roundWords,
       matched: new Set(), missed: new Set(),
       english: Decoys.shuffle(
         roundWords.map((w) => ({ key: 'c_' + w.id, text: label(w), wordId: w.id, sound: Decoys.soundKey(w.pinyinNum || w.pinyin) }))
@@ -200,13 +201,13 @@
     const results = state.words.map((rw) => {
       const w = byId.get(rw.id) || rw;
       const missed = state.missed.has(rw.id);
-      const change = Scheduler.recordResult(w, missed, state.R);
+      const change = Scheduler.recordResult(w, missed, state.R, state.type);
       return { w, missed, change };
     });
     Store.saveWords(all);
-    Store.saveRound(state.R);
+    Store.saveRound(state.type, state.R);
     const english = state.english.filter((x) => x.decoy).map((x) => x.decoy);
-    const summary = { R: state.R, results, decoys: english };
+    const summary = { R: state.R, type: state.type, results, decoys: english };
     state = null;
     if (window.App) App.showSummary(summary);
   }

@@ -28,20 +28,22 @@
     if (nav) show(nav.dataset.nav);
   });
 
-  function counts() {
+  const TYPE_NAMES = { english: 'Mandarin ↔ English', sound: 'Sound ↔ 汉字' };
+
+  // Progress counts for one match type (each type is tracked separately).
+  function counts(type) {
     const words = Store.getWords();
-    return {
-      total: words.length,
-      active: words.filter((w) => w.status !== 'review').length,
-      review: words.filter((w) => w.status === 'review').length,
-      due: words.filter((w) => (w.scheduledRounds || []).length).length
-    };
+    const mastered = words.filter((w) => Scheduler.prog(w, type || 'english').status === 'review').length;
+    return { total: words.length, active: words.length - mastered, review: mastered };
   }
 
   function renderHome() {
-    const c = counts();
-    $('home-stats').innerHTML = c.total
-      ? `<div class="stat"><b>${c.active}</b><span>practising</span></div><div class="stat"><b>${c.review}</b><span>mastered</span></div><div class="stat"><b>${Store.getRound()}</b><span>rounds played</span></div>`
+    const total = Store.getWords().length;
+    $('home-stats').innerHTML = total
+      ? Scheduler.TYPES.map((t) => {
+        const c = counts(t);
+        return `<div class="stat"><span class="stat-label">${TYPE_NAMES[t]}</span><b>${c.review} / ${c.total}</b><span>mastered · ${Store.getRound(t)} rounds</span></div>`;
+      }).join('')
       : `<p class="hint">No words yet. <button class="link" data-nav="vocab">Upload your vocabulary</button> to get started.</p>`;
   }
 
@@ -56,7 +58,7 @@
     const c = counts();
     $('setup-summary').innerHTML = c.total
       ? `<p>Each round: <b>10 Mandarin words</b> (9 you're practising + 1 older review word) and <span id="setup-what"></span>.</p>
-         <p class="hint">${c.active} practising · ${c.review} mastered. A word is mastered after 3 correct rounds in a row. Words you miss come back in later rounds.</p>`
+         <p class="hint"><span id="setup-counts"></span> A word is mastered after 3 correct rounds in a row. Words you miss come back in later rounds. Each match type tracks its own progress.</p>`
       : `<p>You don't have any words yet. <button class="link" data-nav="vocab">Upload vocabulary</button>.</p>`;
     $('start-matching').disabled = c.total < 2;
     applyMatchType();
@@ -73,6 +75,11 @@
     $('voice-warn').hidden = !(needsVoice && Speech.supported() && !Speech.hasChineseVoice());
     const what = $('setup-what');
     if (what) what.innerHTML = sound ? '<b>15 sets of characters</b>, 5 of them look-alike or sound-alike decoys' : '<b>15 English meanings</b>, 5 of them decoys';
+    const cnt = $('setup-counts');
+    if (cnt) {
+      const c = counts(sound ? 'sound' : 'english');
+      cnt.textContent = `${TYPE_NAMES[sound ? 'sound' : 'english']}: ${c.active} practising · ${c.review} mastered.`;
+    }
   }
 
   document.addEventListener('change', (e) => {
@@ -124,7 +131,7 @@
       html += `<details class="panel"><summary>The decoys this round</summary><ul class="word-list">` +
         sum.decoys.map((d) => `<li><span class="hanzi-sm">${esc(d.hanzi)}</span> <span class="pinyin-sm">${esc(d.pinyin)}</span> = ${esc(d.english)} <small class="muted">(${esc(d.reason)})</small></li>`).join('') + '</ul></details>';
     }
-    $('summary-title').textContent = `Round ${sum.R} complete`;
+    $('summary-title').textContent = `${TYPE_NAMES[sum.type] || ''}: round ${sum.R} complete`;
     $('summary-body').innerHTML = html;
     document.body.classList.remove('in-game');
     document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'view-summary'; });
@@ -196,19 +203,22 @@
     }
   });
 
-  function statusLabel(w) {
-    if (w.status === 'review') return '<span class="pill pill-ok">mastered</span>';
-    const streak = w.correctStreak || 0;
+  function statusLabel(w, type) {
+    const p = Scheduler.prog(w, type);
+    if (p.status === 'review') return '<span class="pill pill-ok">mastered</span>';
+    const streak = p.correctStreak || 0;
     return `<span class="pill">practising ${'●'.repeat(streak)}${'○'.repeat(Math.max(0, Scheduler.MASTERY_STREAK - streak))}</span>`;
   }
 
   function renderWordTable() {
     const filter = $('word-filter').value;
-    const words = Store.getWords().filter((w) => filter === 'all' || (filter === 'review' ? w.status === 'review' : w.status !== 'review'))
+    const mastered = (w, t) => Scheduler.prog(w, t).status === 'review';
+    const match = (w) => filter === 'all' ? true : filter.startsWith('review-') ? mastered(w, filter.slice(7)) : !mastered(w, filter.slice(7));
+    const words = Store.getWords().filter(match)
       .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || (a.order || 0) - (b.order || 0));
     if (!words.length) { $('word-table').innerHTML = '<p class="hint">No words here yet.</p>'; return; }
-    $('word-table').innerHTML = '<div class="table-wrap"><table><thead><tr><th>汉字</th><th>Pinyin</th><th>English</th><th>Status</th><th>List</th><th></th></tr></thead><tbody>' +
-      words.map((w) => `<tr><td class="hanzi-sm"><button class="link say" data-say="${esc(w.hanzi)}" title="Listen">${esc(w.hanzi)}</button></td><td>${esc(w.pinyin)}</td><td>${esc(w.english)}</td><td>${statusLabel(w)}</td><td class="small muted">${esc(w.listName || '')}</td><td><button class="icon-btn" data-del="${esc(w.id)}" title="Delete">✕</button></td></tr>`).join('') +
+    $('word-table').innerHTML = '<div class="table-wrap"><table><thead><tr><th>汉字</th><th>Pinyin</th><th>English</th><th>Meaning game</th><th>Sound game</th><th>List</th><th></th></tr></thead><tbody>' +
+      words.map((w) => `<tr><td class="hanzi-sm"><button class="link say" data-say="${esc(w.hanzi)}" title="Listen">${esc(w.hanzi)}</button></td><td>${esc(w.pinyin)}</td><td>${esc(w.english)}</td><td>${statusLabel(w, 'english')}</td><td>${statusLabel(w, 'sound')}</td><td class="small muted">${esc(w.listName || '')}</td><td><button class="icon-btn" data-del="${esc(w.id)}" title="Delete">✕</button></td></tr>`).join('') +
       '</tbody></table></div>';
   }
   $('word-filter').addEventListener('change', renderWordTable);
@@ -268,7 +278,7 @@
   $('run-ai').addEventListener('click', () => runAI(false));
   $('reset-all').addEventListener('click', () => {
     if (!confirm('Delete ALL words and progress in this browser? This cannot be undone.')) return;
-    Store.saveWords([]); Store.saveLists([]); Store.saveRound(0);
+    Store.saveWords([]); Store.saveLists([]); Store.resetRounds();
     toast('Everything deleted.');
     renderSettings();
   });
