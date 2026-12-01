@@ -25,8 +25,51 @@
     }
     // Commonness proxy: how many dictionary words each character appears in.
     charCount = new Map();
-    for (const e of entries) for (const ch of e.h) charCount.set(ch, (charCount.get(ch) || 0) + 1);
+    syllableSet = new Set();
+    for (const e of entries) {
+      for (const ch of e.h) charCount.set(ch, (charCount.get(ch) || 0) + 1);
+      for (const s of e.t.split(' ')) syllableSet.add(s);
+    }
     return true;
+  }
+  let syllableSet = null;
+
+  // True if every syllable in the text is a real Mandarin syllable (so "hello" is not pinyin).
+  function isPinyin(text) {
+    if (!load() || !text || /[^a-zA-ZüÜ:āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜĀÁǍÀĒÉĚÈĪÍǏÌŌÓǑÒŪÚǓÙ1-5\s'·-]/.test(text)) return false;
+    const syl = Pinyin.syllables(text.replace(/[-·]/g, ' '));
+    return syl.length > 0 && syl.every((s) => syllableSet.has(Pinyin.parseSyllable(s).base));
+  }
+
+  // Words whose pronunciation matches the pinyin. Tones the user left out (or neutral) match any tone.
+  // Ranked: most tones matching exactly, then most common. Returns [{h, p, e}] with unique hanzi.
+  function findByPinyin(text, limit) {
+    if (!load()) return [];
+    const syl = Pinyin.syllables(text.replace(/[-·]/g, ' ')).map((s) => Pinyin.parseSyllable(s));
+    if (!syl.length) return [];
+    const key = syl.map((s) => s.base).join(' ');
+    const wanted = syl.map((s) => s.tone % 5);
+    const results = [];
+    for (const e of byToneless.get(key) || []) {
+      const tones = e.p.split(' ').map((s) => parseInt(s.slice(-1), 10) % 5);
+      let exact = 0, ok = true;
+      for (let i = 0; i < wanted.length; i++) {
+        if (!wanted[i] || tones[i] === wanted[i]) { if (wanted[i]) exact++; continue; }
+        if (tones[i] === 0) continue; // dictionary neutral tone: accept the user's tone
+        ok = false; break;
+      }
+      if (ok) results.push({ e, exact, common: commonness(e.h) });
+    }
+    results.sort((a, b) => b.exact - a.exact || b.common - a.common);
+    const seen = new Set();
+    const out = [];
+    for (const r of results) {
+      if (seen.has(r.e.h)) continue;
+      seen.add(r.e.h);
+      out.push(r.e);
+      if (out.length >= (limit || 10)) break;
+    }
+    return out;
   }
   let charCount = null;
 
@@ -42,6 +85,8 @@
     ready: () => load(),
     all: () => (load() ? entries : []),
     commonness,
+    isPinyin,
+    findByPinyin,
     lookup: (hanzi) => (load() ? byHanzi.get(hanzi) || [] : []),
     sameToneless: (t) => (load() ? byToneless.get(t) || [] : []),
     // Best-effort pinyin for a hanzi string: whole word, else char by char.
@@ -58,7 +103,13 @@
       return parts.join(' ');
     },
     // short English: first segment before ';'
-    shortGloss: (e) => e.split(';')[0].trim()
+    // First useful meaning: skips ones that just spell the sound (妈 "ma" -> "mom"). t = toneless pinyin.
+    shortGloss(e, t) {
+      const segs = e.split(';').map((s) => s.trim()).filter(Boolean);
+      const sound = (t || '').replace(/\s+/g, '').toLowerCase();
+      const good = segs.find((s) => s.length >= 3 && s.toLowerCase().replace(/\s+/g, '') !== sound);
+      return good || segs[0] || '';
+    }
   };
 
   window.Dict = Dict;

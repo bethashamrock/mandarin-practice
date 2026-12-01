@@ -25,6 +25,10 @@ Go to **Vocabulary → Choose file**. You can use CSV or Excel (`.xlsx`) with th
 
 - Pinyin can use tone numbers or tone marks. If you leave it blank, it's filled in from the dictionary.
 - A header row is optional. See [`sample-vocab.csv`](sample-vocab.csv).
+- **Short lists work too.** Upload or paste just 汉字 or just pinyin, one word per line, and the app fills in the rest from the dictionary:
+  - **汉字 only:** the pinyin and English are looked up.
+  - **Pinyin only (tones optional):** the app picks the most common word with that sound. A "could also be" drop-down lets you choose another, which is handy for single syllables like `shi4`.
+  - **Check before saving:** filled-in cells are highlighted yellow, and every cell can be edited in the preview. The dictionary's English isn't always the meaning your class uses (太 comes up as "highest" rather than "too").
 - When saving a CSV from Excel, choose **CSV UTF-8**, or just upload the `.xlsx` file.
 
 ## Phone and computer

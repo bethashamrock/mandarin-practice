@@ -47,13 +47,17 @@ while ($null -ne ($line = $reader.ReadLine())) {
     if ($d2.Length -lt 2) { continue }
     if ($skipRe.IsMatch($d)) { continue }
     if ($hanRe.IsMatch($d2)) { continue }
-    $gloss = $d2; break
+    if ($d2.Length -gt 40) {
+      $cut = $d2.IndexOf(';'); if ($cut -lt 0) { $cut = $d2.IndexOf(',') }
+      if ($cut -gt 2 -and $cut -le 40) { $d2 = $d2.Substring(0, $cut) } else { continue }
+    }
+    $d2 = $d2 -replace ';', ','
+    # keep up to 3 meanings (e.g. "ma; mom; mother") so the app can skip unhelpful first ones
+    if (-not $gloss) { $gloss = $d2 }
+    elseif (($gloss.Length + $d2.Length) -le 70) { $gloss = "$gloss; $d2" }
+    if (($gloss.Split(';')).Count -ge 3) { break }
   }
   if (-not $gloss) { continue }
-  if ($gloss.Length -gt 40) {
-    $cut = $gloss.IndexOf(';'); if ($cut -lt 0) { $cut = $gloss.IndexOf(',') }
-    if ($cut -gt 2 -and $cut -le 40) { $gloss = $gloss.Substring(0, $cut) } else { continue }
-  }
   $py = $py.ToLower() -replace 'u:', 'v'
   $key = "$simp|$py"
   if (-not $seen.Add($key)) { continue }

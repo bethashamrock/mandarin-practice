@@ -89,14 +89,15 @@
       <h1>Vocabulary</h1>
       <div class="panel">
         <h2>Upload this week's words</h2>
-        <p class="hint">A CSV or Excel file with three columns: <b>汉字, pinyin, English</b>. Pinyin can use tone numbers (<code>ni3 hao3</code>) or tone marks (<code>nǐ hǎo</code>). If you leave pinyin blank, it's filled in from the dictionary. <a href="sample-vocab.csv" download>Download a template</a>.</p>
+        <p class="hint">A CSV or Excel file with three columns: <b>汉字, pinyin, English</b>. Pinyin can use tone numbers (<code>ni3 hao3</code>) or tone marks (<code>nǐ hǎo</code>). <a href="sample-vocab.csv" download>Download a template</a>.</p>
+        <p class="hint"><b>Short on time?</b> A list of just 汉字 or just pinyin works too, one word per line. The app fills in the rest from the dictionary and lets you check it before saving.</p>
         <label class="field">List name <input type="text" id="list-name"></label>
         <div class="row-buttons">
           <label class="button primary file-btn">Choose file…<input type="file" id="vocab-file" accept=".csv,.txt,.tsv,.xlsx,.xls,.ods" hidden></label>
           <button class="ghost" id="toggle-paste">…or paste text</button>
         </div>
         <div id="paste-box" hidden>
-          <textarea id="paste-text" rows="6" placeholder="你好, nǐ hǎo, hello&#10;谢谢, xie4 xie5, thank you"></textarea>
+          <textarea id="paste-text" rows="6" placeholder="你好, nǐ hǎo, hello&#10;谢谢&#10;xue2 sheng5"></textarea>
           <button class="ghost" id="parse-paste">Preview</button>
         </div>
         <div id="import-preview"></div>

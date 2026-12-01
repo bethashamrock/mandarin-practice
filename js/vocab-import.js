@@ -39,53 +39,112 @@
   const HAN = /[㐀-鿿]/;
   const isHeader = (cells) => cells.some((c) => /^(hanzi|汉字|漢字|chinese|mandarin|character|characters|pinyin|拼音|english|英文|meaning|translation)$/i.test(c.trim()));
 
-  // Map columns: use headers if present, else detect by content, else assume hanzi, pinyin, english.
-  function rowsToWords(rows) {
-    if (!rows.length) return [];
-    let map = { hanzi: 0, pinyin: 1, english: 2 };
-    let start = 0;
-    if (isHeader(rows[0])) {
-      start = 1;
-      const h = rows[0].map((c) => c.trim().toLowerCase());
-      const find = (re) => h.findIndex((c) => re.test(c));
-      const hz = find(/^(hanzi|汉字|漢字|chinese|mandarin|character|characters)$/);
-      const py = find(/^(pinyin|拼音)$/);
-      const en = find(/^(english|英文|meaning|translation)$/);
-      map = { hanzi: hz >= 0 ? hz : 0, pinyin: py, english: en >= 0 ? en : 2 };
-    } else {
-      // two-column file: hanzi + english
-      const sample = rows.slice(0, 5);
-      if (sample.every((r) => r.length === 2)) map = { hanzi: 0, pinyin: -1, english: 1 };
+  const TONED = /[āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]|[a-zü][1-5]/i;
+
+  // Work out which cell is which in a row without headers.
+  function classifyRow(cells) {
+    const c = cells.map((x) => (x || '').trim()).filter(Boolean);
+    const out = { hanzi: '', pinyin: '', english: '' };
+    if (c.length >= 3) return { hanzi: c[0], pinyin: c[1], english: c[2] };
+    if (c.length === 1) {
+      if (HAN.test(c[0])) out.hanzi = c[0];
+      else if (TONED.test(c[0]) || Dict.isPinyin(c[0])) out.pinyin = c[0];
+      else out.english = c[0];
+      return out;
     }
-    return rows.slice(start).map((r, i) => ({
-      line: i + start + 1,
-      hanzi: (r[map.hanzi] || '').trim(),
-      pinyin: map.pinyin >= 0 ? (r[map.pinyin] || '').trim() : '',
-      english: (r[map.english] || '').trim()
-    }));
+    if (c.length === 2) {
+      const hi = c.findIndex((x) => HAN.test(x));
+      if (hi >= 0) {
+        out.hanzi = c[hi];
+        const other = c[1 - hi];
+        if (TONED.test(other)) out.pinyin = other; else out.english = other;
+      } else { out.pinyin = c[0]; out.english = c[1]; }
+    }
+    return out;
   }
 
-  // Check rows; fill missing pinyin from the dictionary. Returns {rows, errors}
-  function validate(rows, existingWords) {
+  // Map columns: use headers if present, otherwise detect each row's cells by content.
+  function rowsToWords(rows) {
+    if (!rows.length) return [];
+    if (isHeader(rows[0])) {
+      const h = rows[0].map((c) => c.trim().toLowerCase());
+      const find = (re) => h.findIndex((c) => re.test(c));
+      const map = {
+        hanzi: find(/^(hanzi|汉字|漢字|chinese|mandarin|character|characters)$/),
+        pinyin: find(/^(pinyin|拼音)$/),
+        english: find(/^(english|英文|meaning|translation)$/)
+      };
+      const cell = (r, i) => (i >= 0 ? (r[i] || '').trim() : '');
+      return rows.slice(1).map((r, i) => ({ line: i + 2, hanzi: cell(r, map.hanzi), pinyin: cell(r, map.pinyin), english: cell(r, map.english) }));
+    }
+    return rows.map((r, i) => Object.assign({ line: i + 1 }, classifyRow(r)));
+  }
+
+  // Fill in whatever is missing from the dictionary. Marks filled fields in r.filled.
+  // Pinyin-only rows get r.alts: other words with that pronunciation, most common first.
+  function fill(r) {
+    r.filled = {};
+    r.alts = null;
+    if (r.hanzi) {
+      const entries = Dict.lookup(r.hanzi);
+      let entry = entries[0];
+      if (r.pinyin && entries.length > 1) {
+        const pn = Pinyin.toNumbered(r.pinyin);
+        entry = entries.find((e) => e.p === pn) || entry;
+      }
+      if (!r.pinyin) {
+        const guess = entry ? entry.p : Dict.guessPinyin(r.hanzi);
+        if (guess) { r.pinyin = guess; r.filled.pinyin = true; }
+      }
+      if (!r.english && entry) { r.english = Dict.shortGloss(entry.e, entry.t); r.filled.english = true; }
+    } else if (r.pinyin) {
+      r.source = r.pinyin;
+      const cands = Dict.findByPinyin(r.pinyin, 12);
+      if (cands.length) {
+        r.alts = cands.map((c) => ({ hanzi: c.h, pinyin: Pinyin.toMarks(c.p), english: Dict.shortGloss(c.e, c.t) }));
+        r.filled.english = !r.english;
+        chooseAlt(r, 0);
+        r.filled.hanzi = true;
+      }
+    }
+    r.pinyin = Pinyin.toMarks(r.pinyin);
+  }
+
+  // Switch a pinyin-only row to another candidate word.
+  function chooseAlt(r, idx) {
+    const a = r.alts && r.alts[idx];
+    if (!a) return;
+    r.altIndex = idx;
+    r.hanzi = a.hanzi;
+    r.pinyin = a.pinyin;
+    if (r.filled.english || !r.english) { r.english = a.english; r.filled.english = true; }
+  }
+
+  // Recompute problems for every row (call after any edit).
+  function check(rows, existingWords) {
     const known = new Map(existingWords.map((w) => [w.hanzi, w]));
     const seen = new Set();
-    return rows.map((r) => {
+    rows.forEach((r) => {
       const issues = [];
-      if (!r.hanzi || !HAN.test(r.hanzi)) issues.push('missing Chinese characters');
+      if (!r.hanzi || !HAN.test(r.hanzi)) issues.push(r.source ? `no word found for "${r.source}"` : 'missing Chinese characters');
+      if (!r.pinyin) issues.push('missing pinyin');
       if (!r.english) issues.push('missing English');
-      if (!r.pinyin && r.hanzi) {
-        const guess = Dict.guessPinyin(r.hanzi);
-        if (guess) { r.pinyin = guess; r.note = 'pinyin filled in from dictionary'; }
-        else issues.push('missing pinyin');
-      }
-      r.pinyin = Pinyin.toMarks(r.pinyin);
-      if (seen.has(r.hanzi)) issues.push('duplicate in this file');
-      seen.add(r.hanzi);
-      if (known.has(r.hanzi) && !issues.length) r.note = (r.note ? r.note + '; ' : '') + 'already saved, will be practised again';
+      // keep the first copy of a word; later copies are skipped
+      if (r.hanzi && seen.has(r.hanzi)) issues.push('already earlier in this list');
+      if (r.hanzi) seen.add(r.hanzi);
+      const notes = [];
+      if (known.has(r.hanzi)) notes.push('already saved: will be practised again');
+      r.note = notes.join('; ');
       r.ok = issues.length === 0;
       r.issues = issues;
-      return r;
     });
+    return rows;
+  }
+
+  function validate(rows, existingWords) {
+    rows = rows.filter((r) => r.hanzi || r.pinyin || r.english);
+    rows.forEach(fill);
+    return check(rows, existingWords);
   }
 
   async function readFile(file) {
@@ -140,5 +199,5 @@
     return { added, updated, words };
   }
 
-  window.VocabImport = { readFile, parsePasted, validate, saveList, parseCSV };
+  window.VocabImport = { readFile, parsePasted, validate, check, chooseAlt, saveList, parseCSV };
 })();

@@ -153,15 +153,62 @@
 
   function showPreview(rows) {
     pendingRows = VocabImport.validate(rows, Store.getWords());
+    renderPreview();
+  }
+
+  // Editable preview. Cells filled in from the dictionary are highlighted; pinyin-only rows get a
+  // drop-down of other words with the same sound.
+  function renderPreview() {
+    const cell = (r, i, field, cls) =>
+      `<td><input class="cell-input ${cls || ''} ${r.filled && r.filled[field] ? 'filled' : ''}" data-row="${i}" data-field="${field}" value="${esc(r[field])}" aria-label="${field}"></td>`;
+    const altCell = (r, i) => {
+      if (!r.alts || r.alts.length < 2) return '';
+      return `<div class="alt-pick"><span class="small muted">"${esc(r.source)}" could also be:</span>
+        <select data-alt="${i}">${r.alts.map((a, k) => `<option value="${k}" ${k === r.altIndex ? 'selected' : ''}>${esc(a.hanzi)} ${esc(a.pinyin)}: ${esc(a.english)}</option>`).join('')}</select></div>`;
+    };
+    let html = '<p id="preview-count"></p>';
+    html += '<p class="hint">Yellow cells were filled in from the dictionary. Check them and edit anything that isn\'t right.</p>';
+    html += '<div class="table-wrap"><table class="preview-table"><thead><tr><th>汉字</th><th>Pinyin</th><th>English</th><th></th></tr></thead><tbody>' +
+      pendingRows.map((r, i) => `<tr data-row="${i}">${cell(r, i, 'hanzi', 'hanzi-input')}${cell(r, i, 'pinyin')}${cell(r, i, 'english')}<td class="small row-status"></td></tr>` +
+        (r.alts && r.alts.length > 1 ? `<tr class="alt-row"><td colspan="4">${altCell(r, i)}</td></tr>` : '')).join('') +
+      '</tbody></table></div>';
+    html += `<div class="row-buttons"><button class="primary" id="confirm-import">Save</button><button class="ghost" id="cancel-import">Cancel</button></div>`;
+    $('import-preview').innerHTML = html;
+    refreshPreviewStatus();
+  }
+
+  // Update problems/notes and the Save button without re-rendering the inputs (keeps typing focus).
+  function refreshPreviewStatus() {
+    VocabImport.check(pendingRows, Store.getWords());
     const ok = pendingRows.filter((r) => r.ok).length;
     const bad = pendingRows.length - ok;
-    let html = `<p><b>${ok}</b> word${ok === 1 ? '' : 's'} ready${bad ? `, <span class="error-text">${bad} with problems (they'll be skipped)</span>` : ''}.</p>`;
-    html += '<div class="table-wrap"><table><thead><tr><th>汉字</th><th>Pinyin</th><th>English</th><th></th></tr></thead><tbody>' +
-      pendingRows.map((r) => `<tr class="${r.ok ? '' : 'bad'}"><td class="hanzi-sm">${esc(r.hanzi)}</td><td>${esc(r.pinyin)}</td><td>${esc(r.english)}</td><td class="small">${r.ok ? esc(r.note || '') : '⚠ ' + esc(r.issues.join(', '))}</td></tr>`).join('') +
-      '</tbody></table></div>';
-    html += `<div class="row-buttons"><button class="primary" id="confirm-import" ${ok ? '' : 'disabled'}>Save ${ok} words</button><button class="ghost" id="cancel-import">Cancel</button></div>`;
-    $('import-preview').innerHTML = html;
+    $('preview-count').innerHTML = `<b>${ok}</b> word${ok === 1 ? '' : 's'} ready${bad ? `, <span class="error-text">${bad} with problems (fix them or they'll be skipped)</span>` : ''}.`;
+    pendingRows.forEach((r, i) => {
+      const tr = $('import-preview').querySelector(`tr[data-row="${i}"]`);
+      if (!tr) return;
+      tr.classList.toggle('bad', !r.ok);
+      tr.querySelector('.row-status').textContent = r.ok ? (r.note || '') : '⚠ ' + r.issues.join(', ');
+    });
+    const btn = $('confirm-import');
+    btn.disabled = !ok;
+    btn.textContent = `Save ${ok} word${ok === 1 ? '' : 's'}`;
   }
+
+  $('import-preview').addEventListener('input', (e) => {
+    const inp = e.target.closest('.cell-input');
+    if (!inp || !pendingRows) return;
+    const r = pendingRows[+inp.dataset.row];
+    r[inp.dataset.field] = inp.value.trim();
+    if (r.filled) r.filled[inp.dataset.field] = false; // the user's own value now
+    inp.classList.remove('filled');
+    refreshPreviewStatus();
+  });
+  $('import-preview').addEventListener('change', (e) => {
+    const sel = e.target.closest('select[data-alt]');
+    if (!sel || !pendingRows) return;
+    VocabImport.chooseAlt(pendingRows[+sel.dataset.alt], +sel.value);
+    renderPreview();
+  });
 
   $('vocab-file').addEventListener('change', async (e) => {
     const file = e.target.files[0];
@@ -193,6 +240,7 @@
       e.target.textContent = 'Saving…';
       await new Promise((r) => setTimeout(r, 20)); // let the UI update before decoy search
       const name = $('list-name').value.trim() || defaultListName();
+      pendingRows.forEach((r) => { r.pinyin = Pinyin.toMarks(r.pinyin); });
       const res = VocabImport.saveList(name, pendingRows);
       pendingRows = null;
       $('import-preview').innerHTML = `<p class="ok-text">Saved: ${res.added} new, ${res.updated} updated. These are now your main practice words.</p>`;

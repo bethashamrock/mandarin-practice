@@ -54,7 +54,7 @@
 
     function add(entry, reason, score) {
       if (entry.h === hanzi) return;
-      const english = Dict.shortGloss(entry.e);
+      const english = Dict.shortGloss(entry.e, entry.t);
       if (!usableGloss(english)) return;
       const common = Dict.commonness(entry.h);
       if (common < MIN_COMMONNESS) return;          // skip rare / obscure characters
@@ -151,7 +151,7 @@
       let guard = 0;
       while (picked.length < count && guard++ < 500) {
         const e = all[Math.floor(Math.random() * all.length)];
-        const english = Dict.shortGloss(e.e);
+        const english = Dict.shortGloss(e.e, e.t);
         if (!usableGloss(english) || english.length > 25 || Dict.commonness(e.h) < 200 || clash(english)) continue;
         used.add(english.toLowerCase());
         picked.push({ hanzi: e.h, pinyin: Pinyin.toMarks(e.p), english, reason: 'random', target: null });
@@ -195,7 +195,7 @@
       let guard = 0;
       while (picked.length < count && guard++ < 2000) {
         const e = all[Math.floor(Math.random() * all.length)];
-        const d = { hanzi: e.h, pinyin: Pinyin.toMarks(e.p), english: Dict.shortGloss(e.e), reason: 'random' };
+        const d = { hanzi: e.h, pinyin: Pinyin.toMarks(e.p), english: Dict.shortGloss(e.e, e.t), reason: 'random' };
         if (!lengths.has(e.h.length) || Dict.commonness(e.h) < 200 || !ok(d)) continue;
         used.add(d.hanzi);
         picked.push(Object.assign({ target: null }, d));
@@ -213,7 +213,7 @@
   }
 
   // Bump when the decoy rules change so cached decoys are recomputed.
-  const VERSION = 2;
+  const VERSION = 3;
   function ensure(word) {
     if (!word.dictDecoys || word.decoyVersion !== VERSION) {
       word.dictDecoys = candidatesFor(word, 12);
