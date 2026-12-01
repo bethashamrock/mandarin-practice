@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c0392b">
+  <title>Mandarin Practice</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <button class="brand" data-nav="home" aria-label="Home"><span class="brand-mark">中</span> Mandarin Practice</button>
+    <nav>
+      <button data-nav="home">Games</button>
+      <button data-nav="vocab">Vocabulary</button>
+      <button data-nav="settings">Settings</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- HOME -->
+    <section id="view-home" class="view">
+      <h1>Choose a game</h1>
+      <div class="stats" id="home-stats"></div>
+      <div class="game-grid">
+        <button class="game-tile" data-nav="matching-setup">
+          <span class="tile-icon">🔗</span>
+          <span class="tile-title">Matching</span>
+          <span class="tile-desc">Drag each Mandarin word to its English meaning. Watch out for look-alike and sound-alike decoys.</span>
+        </button>
+        <div class="game-tile disabled">
+          <span class="tile-icon">🎙️</span>
+          <span class="tile-title">Speaking</span>
+          <span class="tile-desc">Coming soon: say the word and the app checks your pronunciation.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MATCHING SETUP -->
+    <section id="view-matching-setup" class="view" hidden>
+      <h1>Matching game</h1>
+      <div class="panel">
+        <h2>How should the Mandarin words appear?</h2>
+        <p class="hint">Choose one or more.</p>
+        <div class="mode-options">
+          <label class="mode"><input type="checkbox" id="mode-audio"><span>🔊 Audio</span><small>Hear the word</small></label>
+          <label class="mode"><input type="checkbox" id="mode-pinyin"><span>Pīnyīn</span><small>Romanised spelling</small></label>
+          <label class="mode"><input type="checkbox" id="mode-hanzi"><span>汉字</span><small>Chinese characters</small></label>
+        </div>
+        <p class="error" id="mode-error" hidden>Pick at least one option.</p>
+        <p class="warn" id="voice-warn" hidden>No Mandarin voice was found on this device. In Windows, add one under Settings › Time &amp; language › Speech, or use Edge/Chrome.</p>
+      </div>
+      <div class="panel" id="setup-summary"></div>
+      <button class="primary big" id="start-matching">Start round</button>
+    </section>
+
+    <!-- MATCHING GAME -->
+    <section id="view-matching" class="view" hidden>
+      <div class="game-head">
+        <div><strong id="round-label">Round</strong> <span id="match-progress" class="muted"></span></div>
+        <button class="ghost" id="quit-round">Quit round</button>
+      </div>
+      <p class="hint" id="game-hint">Drag a Mandarin card onto its English meaning (or drag English onto Mandarin).</p>
+      <div class="board">
+        <div class="col" id="col-zh" aria-label="Mandarin"></div>
+        <div class="col" id="col-en" aria-label="English"></div>
+      </div>
+    </section>
+
+    <!-- ROUND SUMMARY -->
+    <section id="view-summary" class="view" hidden>
+      <h1 id="summary-title">Round complete</h1>
+      <div id="summary-body"></div>
+      <div class="row-buttons">
+        <button class="primary big" id="next-round">Next round</button>
+        <button class="ghost" data-nav="home">Back to games</button>
+      </div>
+    </section>
+
+    <!-- VOCABULARY -->
+    <section id="view-vocab" class="view" hidden>
+      <h1>Vocabulary</h1>
+      <div class="panel">
+        <h2>Upload this week's words</h2>
+        <p class="hint">A CSV or Excel file with three columns: <b>汉字, pinyin, English</b>. Pinyin can use tone numbers (<code>ni3 hao3</code>) or tone marks (<code>nǐ hǎo</code>). If you leave pinyin blank, it's filled in from the dictionary. <a href="sample-vocab.csv" download>Download a template</a>.</p>
+        <label class="field">List name <input type="text" id="list-name"></label>
+        <div class="row-buttons">
+          <label class="button primary file-btn">Choose file…<input type="file" id="vocab-file" accept=".csv,.txt,.tsv,.xlsx,.xls,.ods" hidden></label>
+          <button class="ghost" id="toggle-paste">…or paste text</button>
+        </div>
+        <div id="paste-box" hidden>
+          <textarea id="paste-text" rows="6" placeholder="你好, nǐ hǎo, hello&#10;谢谢, xie4 xie5, thank you"></textarea>
+          <button class="ghost" id="parse-paste">Preview</button>
+        </div>
+        <div id="import-preview"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Your words</h2>
+          <select id="word-filter">
+            <option value="all">All</option>
+            <option value="active">Practising</option>
+            <option value="review">Mastered</option>
+          </select>
+        </div>
+        <div id="word-table"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Backup &amp; move between devices</h2>
+        <p class="hint">Your words and progress are saved in this browser only. To use them on your phone, export here and import on the other device.</p>
+        <div class="row-buttons">
+          <button class="ghost" id="export-progress">Export progress</button>
+          <label class="button ghost file-btn">Import progress<input type="file" id="import-progress" accept=".json" hidden></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="view-settings" class="view" hidden>
+      <h1>Settings</h1>
+      <div class="panel">
+        <h2>Voice</h2>
+        <p id="voice-info" class="hint"></p>
+        <button class="ghost" id="test-voice">🔊 Test voice (你好)</button>
+      </div>
+      <div class="panel">
+        <h2>AI decoys (optional)</h2>
+        <p class="hint">Decoys come from the built-in dictionary. If a word has too few look-alikes or sound-alikes, the app can ask Claude for more. That needs an Anthropic API key and costs a fraction of a cent per word, once per word.</p>
+        <label class="field">Anthropic API key <input type="password" id="api-key" autocomplete="off" placeholder="sk-ant-…"></label>
+        <label class="field">Model
+          <select id="ai-model">
+            <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest)</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+            <option value="claude-opus-5-5">Claude Opus 5.5</option>
+          </select>
+        </label>
+        <p class="warn small">The key is stored only in this browser on this device. Anyone using this device and browser could see it. Don't save it on a shared computer.</p>
+        <div class="row-buttons">
+          <button class="primary" id="save-settings">Save</button>
+          <button class="ghost" id="run-ai">Find AI decoys for words that need them</button>
+        </div>
+        <p id="ai-status" class="hint"></p>
+      </div>
+      <div class="panel danger">
+        <h2>Reset</h2>
+        <p class="hint">Deletes all words and progress in this browser.</p>
+        <button class="danger-btn" id="reset-all">Delete everything</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Dictionary: <a href="https://www.mdbg.net/chinese/dictionary?page=cedict" target="_blank" rel="noopener">CC-CEDICT</a> (CC BY-SA 4.0). Excel reading: SheetJS.
+  </footer>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="lib/xlsx.full.min.js" defer></script>
+  <script src="data/cedict.js" defer></script>
+  <script src="js/storage.js" defer></script>
+  <script src="js/pinyin.js" defer></script>
+  <script src="js/dictionary.js" defer></script>
+  <script src="js/decoys.js" defer></script>
+  <script src="js/ai.js" defer></script>
+  <script src="js/speech.js" defer></script>
+  <script src="js/scheduler.js" defer></script>
+  <script src="js/vocab-import.js" defer></script>
+  <script src="js/games/matching.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+// App shell: navigation, setup screen, vocabulary and settings pages.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function toast(msg, ms) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { t.hidden = true; }, ms || 3000);
+  }
+
+  // ---------- Navigation ----------
+  function show(view) {
+    if (view !== 'matching' && MatchingGame.isActive()) MatchingGame.quit();
+    document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'view-' + view; });
+    document.querySelectorAll('.topbar nav button').forEach((b) => b.classList.toggle('active', b.dataset.nav === view));
+    document.body.classList.toggle('in-game', view === 'matching');
+    if (view === 'home') renderHome();
+    if (view === 'matching-setup') renderSetup();
+    if (view === 'vocab') renderVocab();
+    if (view === 'settings') renderSettings();
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener('click', (e) => {
+    const nav = e.target.closest('[data-nav]');
+    if (nav) show(nav.dataset.nav);
+  });
+
+  function counts() {
+    const words = Store.getWords();
+    return {
+      total: words.length,
+      active: words.filter((w) => w.status !== 'review').length,
+      review: words.filter((w) => w.status === 'review').length,
+      due: words.filter((w) => (w.scheduledRounds || []).length).length
+    };
+  }
+
+  function renderHome() {
+    const c = counts();
+    $('home-stats').innerHTML = c.total
+      ? `<div class="stat"><b>${c.active}</b><span>practising</span></div><div class="stat"><b>${c.review}</b><span>mastered</span></div><div class="stat"><b>${Store.getRound()}</b><span>rounds played</span></div>`
+      : `<p class="hint">No words yet. <button class="link" data-nav="vocab">Upload your vocabulary</button> to get started.</p>`;
+  }
+
+  // ---------- Matching setup ----------
+  function renderSetup() {
+    const s = Store.getSettings();
+    $('mode-audio').checked = !!s.audio;
+    $('mode-pinyin').checked = !!s.pinyin;
+    $('mode-hanzi').checked = !!s.hanzi;
+    $('mode-error').hidden = true;
+    $('voice-warn').hidden = !(s.audio && Speech.supported() && !Speech.hasChineseVoice());
+    const c = counts();
+    $('setup-summary').innerHTML = c.total
+      ? `<p>Each round: <b>10 Mandarin words</b> (9 you're practising + 1 older review word) and <b>15 English meanings</b>, 5 of them decoys.</p>
+         <p class="hint">${c.active} practising · ${c.review} mastered. A word is mastered after 3 correct rounds in a row. Words you miss come back in later rounds.</p>`
+      : `<p>You don't have any words yet. <button class="link" data-nav="vocab">Upload vocabulary</button>.</p>`;
+    $('start-matching').disabled = c.total < 2;
+  }
+
+  ['mode-audio', 'mode-pinyin', 'mode-hanzi'].forEach((id) => {
+    document.addEventListener('change', (e) => {
+      if (e.target.id !== id) return;
+      const s = Store.getSettings();
+      s.audio = $('mode-audio').checked; s.pinyin = $('mode-pinyin').checked; s.hanzi = $('mode-hanzi').checked;
+      Store.saveSettings(s);
+      $('mode-error').hidden = s.audio || s.pinyin || s.hanzi;
+      $('voice-warn').hidden = !(s.audio && Speech.supported() && !Speech.hasChineseVoice());
+    });
+  });
+
+  function startRound() {
+    const mode = { audio: $('mode-audio').checked, pinyin: $('mode-pinyin').checked, hanzi: $('mode-hanzi').checked };
+    if (!mode.audio && !mode.pinyin && !mode.hanzi) { $('mode-error').hidden = false; return; }
+    const res = MatchingGame.start(mode);
+    if (res.error) { toast(res.error); return; }
+    $('game-hint').textContent = mode.audio && !mode.pinyin && !mode.hanzi
+      ? 'Tap a 🔊 card to listen, then drag it onto the English meaning.'
+      : 'Drag a Mandarin card onto its English meaning (or drag English onto Mandarin).';
+    document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'view-matching'; });
+    document.body.classList.add('in-game');
+    window.scrollTo(0, 0);
+  }
+  $('start-matching').addEventListener('click', startRound);
+  $('next-round').addEventListener('click', () => { show('matching-setup'); startRound(); });
+  $('quit-round').addEventListener('click', () => {
+    if (confirm('Quit this round? Progress in this round will not be saved.')) { MatchingGame.quit(); show('matching-setup'); }
+  });
+
+  // ---------- Summary ----------
+  function showSummary(sum) {
+    const missed = sum.results.filter((r) => r.missed);
+    const changes = sum.results.filter((r) => r.change);
+    let html = `<p class="big-num">${sum.results.length - missed.length} / ${sum.results.length} <span>first-try matches</span></p>`;
+    if (missed.length) {
+      html += `<div class="panel"><h2>To practise again</h2><p class="hint">These will come back in a couple of later rounds.</p><ul class="word-list">` +
+        missed.map((r) => `<li><span class="hanzi-sm">${esc(r.w.hanzi)}</span> <span class="pinyin-sm">${esc(r.w.pinyin)}</span> = ${esc(r.w.english)}</li>`).join('') + '</ul></div>';
+    }
+    if (changes.length) {
+      html += `<div class="panel"><h2>Progress</h2><ul class="word-list">` +
+        changes.map((r) => `<li><span class="hanzi-sm">${esc(r.w.hanzi)}</span> ${esc(r.w.english)}: <b>${esc(r.change)}</b></li>`).join('') + '</ul></div>';
+    }
+    if (sum.decoys.length) {
+      html += `<details class="panel"><summary>The decoys this round</summary><ul class="word-list">` +
+        sum.decoys.map((d) => `<li><span class="hanzi-sm">${esc(d.hanzi)}</span> <span class="pinyin-sm">${esc(d.pinyin)}</span> = ${esc(d.english)} <small class="muted">(${esc(d.reason)})</small></li>`).join('') + '</ul></details>';
+    }
+    $('summary-title').textContent = `Round ${sum.R} complete`;
+    $('summary-body').innerHTML = html;
+    document.body.classList.remove('in-game');
+    document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'view-summary'; });
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Vocabulary ----------
+  let pendingRows = null;
+
+  function defaultListName() {
+    const d = new Date();
+    return 'Week of ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function renderVocab() {
+    if (!$('list-name').value) $('list-name').value = defaultListName();
+    renderWordTable();
+  }
+
+  function showPreview(rows) {
+    pendingRows = VocabImport.validate(rows, Store.getWords());
+    const ok = pendingRows.filter((r) => r.ok).length;
+    const bad = pendingRows.length - ok;
+    let html = `<p><b>${ok}</b> word${ok === 1 ? '' : 's'} ready${bad ? `, <span class="error-text">${bad} with problems (they'll be skipped)</span>` : ''}.</p>`;
+    html += '<div class="table-wrap"><table><thead><tr><th>汉字</th><th>Pinyin</th><th>English</th><th></th></tr></thead><tbody>' +
+      pendingRows.map((r) => `<tr class="${r.ok ? '' : 'bad'}"><td class="hanzi-sm">${esc(r.hanzi)}</td><td>${esc(r.pinyin)}</td><td>${esc(r.english)}</td><td class="small">${r.ok ? esc(r.note || '') : '⚠ ' + esc(r.issues.join(', '))}</td></tr>`).join('') +
+      '</tbody></table></div>';
+    html += `<div class="row-buttons"><button class="primary" id="confirm-import" ${ok ? '' : 'disabled'}>Save ${ok} words</button><button class="ghost" id="cancel-import">Cancel</button></div>`;
+    $('import-preview').innerHTML = html;
+  }
+
+  $('vocab-file').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const rows = await VocabImport.readFile(file);
+      if (!rows.length) { toast('No words found in that file.'); return; }
+      if (!$('list-name').value || $('list-name').value === defaultListName()) {
+        $('list-name').value = file.name.replace(/\.[^.]+$/, '');
+      }
+      showPreview(rows);
+    } catch (err) {
+      toast('Could not read the file: ' + err.message, 5000);
+    }
+  });
+
+  $('toggle-paste').addEventListener('click', () => { $('paste-box').hidden = !$('paste-box').hidden; });
+  $('parse-paste').addEventListener('click', () => {
+    const rows = VocabImport.parsePasted($('paste-text').value);
+    if (!rows.length) { toast('Nothing to import.'); return; }
+    showPreview(rows);
+  });
+
+  $('import-preview').addEventListener('click', async (e) => {
+    if (e.target.id === 'cancel-import') { pendingRows = null; $('import-preview').innerHTML = ''; }
+    if (e.target.id === 'confirm-import' && pendingRows) {
+      e.target.disabled = true;
+      e.target.textContent = 'Saving…';
+      await new Promise((r) => setTimeout(r, 20)); // let the UI update before decoy search
+      const name = $('list-name').value.trim() || defaultListName();
+      const res = VocabImport.saveList(name, pendingRows);
+      pendingRows = null;
+      $('import-preview').innerHTML = `<p class="ok-text">Saved: ${res.added} new, ${res.updated} updated. These are now your main practice words.</p>`;
+      $('paste-text').value = '';
+      $('list-name').value = '';
+      renderWordTable();
+      runAI(true);
+    }
+  });
+
+  function statusLabel(w) {
+    if (w.status === 'review') return '<span class="pill pill-ok">mastered</span>';
+    const streak = w.correctStreak || 0;
+    return `<span class="pill">practising ${'●'.repeat(streak)}${'○'.repeat(Math.max(0, Scheduler.MASTERY_STREAK - streak))}</span>`;
+  }
+
+  function renderWordTable() {
+    const filter = $('word-filter').value;
+    const words = Store.getWords().filter((w) => filter === 'all' || (filter === 'review' ? w.status === 'review' : w.status !== 'review'))
+      .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || (a.order || 0) - (b.order || 0));
+    if (!words.length) { $('word-table').innerHTML = '<p class="hint">No words here yet.</p>'; return; }
+    $('word-table').innerHTML = '<div class="table-wrap"><table><thead><tr><th>汉字</th><th>Pinyin</th><th>English</th><th>Status</th><th>List</th><th></th></tr></thead><tbody>' +
+      words.map((w) => `<tr><td class="hanzi-sm"><button class="link say" data-say="${esc(w.hanzi)}" title="Listen">${esc(w.hanzi)}</button></td><td>${esc(w.pinyin)}</td><td>${esc(w.english)}</td><td>${statusLabel(w)}</td><td class="small muted">${esc(w.listName || '')}</td><td><button class="icon-btn" data-del="${esc(w.id)}" title="Delete">✕</button></td></tr>`).join('') +
+      '</tbody></table></div>';
+  }
+  $('word-filter').addEventListener('change', renderWordTable);
+  $('word-table').addEventListener('click', (e) => {
+    const say = e.target.closest('[data-say]');
+    if (say) Speech.speak(say.dataset.say);
+    const del = e.target.closest('[data-del]');
+    if (del && confirm('Delete this word?')) {
+      Store.saveWords(Store.getWords().filter((w) => w.id !== del.dataset.del));
+      renderWordTable();
+    }
+  });
+
+  $('export-progress').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(Store.exportAll(), null, 1)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'mandarin-practice-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  });
+  $('import-progress').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (Store.getWords().length && !confirm('Replace the words and progress in this browser with the backup?')) return;
+      Store.importAll(data);
+      toast('Backup imported.');
+      renderWordTable();
+    } catch (err) {
+      toast('Import failed: ' + err.message, 5000);
+    }
+  });
+
+  // ---------- Settings ----------
+  function renderSettings() {
+    const s = Store.getSettings();
+    $('api-key').value = s.apiKey || '';
+    $('ai-model').value = s.aiModel || 'claude-haiku-5-5';
+    $('voice-info').textContent = !Speech.supported()
+      ? 'This browser cannot speak text.'
+      : Speech.hasChineseVoice() ? 'Mandarin voice: ' + Speech.voiceName() : 'No Mandarin voice found on this device yet. Edge and Chrome usually have one.';
+    const need = Store.getWords().filter((w) => (w.dictDecoys || []).length < 2 && !w.aiTried).length;
+    $('ai-status').textContent = need ? `${need} word(s) have fewer than 2 dictionary decoys.` : 'Every word has enough dictionary decoys.';
+  }
+  $('save-settings').addEventListener('click', () => {
+    const s = Store.getSettings();
+    s.apiKey = $('api-key').value.trim();
+    s.aiModel = $('ai-model').value;
+    Store.saveSettings(s);
+    toast('Settings saved.');
+  });
+  $('test-voice').addEventListener('click', () => Speech.speak('你好'));
+  $('run-ai').addEventListener('click', () => runAI(false));
+  $('reset-all').addEventListener('click', () => {
+    if (!confirm('Delete ALL words and progress in this browser? This cannot be undone.')) return;
+    Store.saveWords([]); Store.saveLists([]); Store.saveRound(0);
+    toast('Everything deleted.');
+    renderSettings();
+  });
+
+  async function runAI(quiet) {
+    const s = Store.getSettings();
+    const words = Store.getWords();
+    const need = words.filter((w) => (w.dictDecoys || []).length < 2 && !w.aiTried);
+    if (!need.length) { if (!quiet) toast('No words need AI decoys.'); return; }
+    if (!s.apiKey) { if (!quiet) toast('Add an API key first.'); return; }
+    const status = $('ai-status');
+    const res = await AI.fillMissing(words, (d, t) => { status.textContent = `Asking Claude for decoys… ${d}/${t}`; });
+    // merge back (words may have changed meanwhile)
+    const latest = Store.getWords();
+    const byId = new Map(words.map((w) => [w.id, w]));
+    latest.forEach((w) => { const u = byId.get(w.id); if (u && u.aiTried) { w.aiDecoys = u.aiDecoys; w.aiTried = true; } });
+    Store.saveWords(latest);
+    status.textContent = res.errors.length ? 'Some AI requests failed: ' + res.errors[0] : `AI decoys added for ${res.done} word(s).`;
+    if (res.errors.length) toast(res.errors[0], 6000);
+  }
+
+  window.App = { show, showSummary, toast };
+  show('home');
+})();
